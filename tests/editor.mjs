@@ -19,7 +19,10 @@ test("Draw, drop an image, switch paper, save and reopen offline", async (t) => 
     page.getByTitle(title, { exact: true }).first().click();
   const sheet = page.locator(".paper");
   await page.locator(".excalidraw canvas").first().waitFor();
-  await page.waitForTimeout(900);
+  await page.waitForFunction(
+    () => document.querySelector(".paper").getBoundingClientRect().height < 800,
+  );
+  await page.waitForTimeout(300);
   await page.screenshot({ path: "test-results/desktop.png" });
   const toolbar = await page.locator(".App-toolbar").first().boundingBox();
   assert.ok(toolbar && toolbar.y >= 0 && toolbar.y < 160);
@@ -79,18 +82,75 @@ test("Draw, drop an image, switch paper, save and reopen offline", async (t) => 
     "image",
     "rectangle",
   ]);
+  await click("Delete page");
+  await page.getByRole("dialog").getByText("Cancel").click();
+  await page.locator(".App-toolbar__extra-tools-trigger").click();
+  await page.getByText("Mermaid diagram", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".main-menu-trigger").click();
+  await page.getByText("Export image", { exact: true }).first().click();
+  const modal = page.getByRole("dialog");
+  await modal.getByText("Embed editable scene").click();
+  await modal.getByText("3×").click();
+  await modal.getByText("Dark mode").click();
+  await modal.getByText("Background").click();
+  const png = page.waitForEvent("download");
+  await modal.getByText("PNG", { exact: true }).click();
+  const pngBytes = readFileSync(await (await png).path());
+  assert.ok(pngBytes.readUInt32BE(16) > 500);
+  assert.ok(pngBytes.includes("tEXt"));
+  const corner = await page.evaluate(async (base64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + base64;
+    await img.decode();
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, 1, 1).data[3];
+  }, pngBytes.toString("base64"));
+  assert.equal(corner, 0, "Background off must leave transparent padding");
+  await page.keyboard.press("Control+Shift+e");
+  await modal.getByText("Embed editable scene").click();
+  const svg = page.waitForEvent("download");
+  await modal.getByText("SVG", { exact: true }).click();
+  assert.match(readFileSync(await (await svg).path(), "utf8"), /payload-start/);
   const saved = page.waitForEvent("download");
-  await click("Save notebook copy");
+  await page.locator(".main-menu-trigger").click();
+  await page.getByText("Save a copy (.nona)", { exact: true }).click();
   const path = await (await saved).path();
-  const dialog = page.waitForEvent("dialog").then(async d => { await d.accept(); return d.type() });
   await page.locator('input[type=file][accept=".nona"]').setInputFiles(path);
-  assert.equal(await dialog,"confirm");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
   await page.waitForTimeout(600);
-  await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active, null, {timeout:30000});
+  await page.waitForFunction(
+    async () =>
+      (await navigator.serviceWorker.getRegistration())?.active?.state ===
+      "activated",
+    null,
+    { timeout: 30000 },
+  );
   await page.context().setOffline(true);
   await page.reload();
   await page.locator(".settings").filter({ hasText: "Grid" }).waitFor();
+  await page.locator(".sidebar-trigger:visible").first().click();
+  await page.screenshot({ path: "test-results/library.png" });
+  await page.locator(".sidebar .dropdown-menu-button").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByText("Open", { exact: true }).click();
+  await (await chooser).setFiles("public/icon-512.png");
+  await page.getByTitle("Insert icon-512.png").waitFor();
+  await page.locator(".nd-shelf input").setInputFiles("public/icon-192.png");
+  await page.getByTitle("Insert icon-192.png").waitFor();
+  await click("Insert icon-512.png");
+  await page.getByText("Saved locally").waitFor();
+  await page.reload();
+  await page.locator(".sidebar-trigger:visible").first().click();
+  await click("Images");
+  await page.getByTitle("Insert icon-512.png").waitFor();
+  await page.reload();
   await page.setViewportSize({ width: 390, height: 820 });
+  await page.locator(".nd-aside").waitFor({ state: "hidden" });
   await page.waitForTimeout(700);
   await page.screenshot({ path: "test-results/mobile.png" });
   assert.ok((await sheet.boundingBox()).width <= 390);

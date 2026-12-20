@@ -6,15 +6,44 @@ cpSync("node_modules/@excalidraw/excalidraw/dist/prod/fonts", "public/fonts", {
 });
 export default defineConfig({
   server: { strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
-  optimizeDeps:{exclude:['@excalidraw/excalidraw']},
+  optimizeDeps: { exclude: ["@excalidraw/excalidraw"] },
   plugins: [
     {
-      name:'nona-editor-labels',
-      enforce:'pre',
-      transform(code,id){
-        if(!id.includes('/@excalidraw/excalidraw/dist/')||!id.endsWith('.js'))return
-        return code.replaceAll('Mermaid to Excalidraw','Mermaid diagram').replaceAll('as image in Excalidraw','as an image in Nona Draw').replaceAll('Excalidraw Library','Shape library')
-      }
+      name: "nona-editor-labels",
+      enforce: "pre",
+      transform(code, id) {
+        if (!id.includes("/@excalidraw/excalidraw/dist/")) return;
+        if (id.endsWith(".css")) {
+          // Style editor controls without applying dark-mode inversion to the printed page.
+          const palette = code.match(
+            /\.excalidraw\.theme--dark\s*\{\s*--theme-filter:[^}]+\}/,
+          )?.[0];
+          return palette
+            ? code +
+                "\n" +
+                palette.replace(".excalidraw.theme--dark", ".excalidraw")
+            : code;
+        }
+        if (!id.endsWith(".js")) return;
+        // Keep the same import limits in the readable and minified editor bundles.
+        return code
+          .replace(
+            "DEFAULT_MAX_IMAGE_WIDTH_OR_HEIGHT = 1440",
+            "DEFAULT_MAX_IMAGE_WIDTH_OR_HEIGHT = 4096",
+          )
+          .replace(
+            "MAX_ALLOWED_FILE_BYTES = 4 * 1024 * 1024",
+            "MAX_ALLOWED_FILE_BYTES = 16 * 1024 * 1024",
+          )
+          .replace(/=1440,(\w+)=4\*1024\*1024,/, "=4096,$1=16*1024*1024,")
+          .replace(
+            /libraryItems:\s*\w+\(\{\s*description:\s*"Excalidraw library files"\s*\}\)/g,
+            "libraryItems:window.nonaLibraryFile()",
+          )
+          .replaceAll("Mermaid to Excalidraw", "Mermaid diagram")
+          .replaceAll("as image in Excalidraw", "as an image in Nona Draw")
+          .replaceAll("Excalidraw Library", "Shape library");
+      },
     },
     VitePWA({
       injectRegister: false,

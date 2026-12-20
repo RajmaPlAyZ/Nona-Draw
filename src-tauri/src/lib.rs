@@ -35,7 +35,10 @@ fn write_export(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
 
 #[cfg(windows)]
 #[tauri::command]
-async fn export_file(request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+async fn export_file(
+    window: tauri::WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
         return Err("Missing file bytes".into());
     };
@@ -59,6 +62,7 @@ async fn export_file(request: tauri::ipc::Request<'_>) -> Result<Option<String>,
         return Err("Invalid export".into());
     }
     let Some(file) = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
         .set_title(format!("Nona Draw — Save {kind}"))
         .add_filter(kind, &[extension])
         .set_file_name(format!("{name}.{extension}"))

@@ -12,7 +12,8 @@
     "windows": [
       {
         "title": "Nona Draw",
-        "theme":"Dark", "width": 1320,
+        "theme": "Dark",
+        "width": 1320,
         "height": 890,
         "dragDropEnabled": false
       }

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Excalidraw,
+  MainMenu,
   getSceneVersion,
   restoreElements,
 } from "@excalidraw/excalidraw";
@@ -25,6 +26,7 @@ import {
   ChevronDown,
   FileText,
   FolderOpen,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   dimensions,
@@ -40,6 +42,9 @@ import {
 } from "./book";
 import { zipSync, strToU8, unzipSync, strFromU8 } from "fflate";
 import "@excalidraw/excalidraw/index.css";
+import { Modal, ImageExport, writeFile, type Format } from "./export";
+import { Library, shapes, storeShapes } from "./library";
+import { Mark } from "./mark";
 import "./style.css";
 
 if (import.meta.env.PROD && !isTauri() && "serviceWorker" in navigator)
@@ -51,7 +56,7 @@ function Preview({ page }: { page: Page }) {
     let current = true;
     const timer = setTimeout(
       () =>
-        render(page, 0.18)
+        render(page, 0.4)
           .then((c) => {
             if (current) ref.current?.replaceChildren(c);
           })
@@ -75,25 +80,35 @@ function Preview({ page }: { page: Page }) {
   );
 }
 
+type Action = "open" | "nona" | "image" | "pdf";
 function Sheet({
+  action,
   p,
   edit,
   api,
 }: {
+  action: (key: Action) => void;
   p: Page;
   edit: (v: Partial<Page>) => void;
   api: React.RefObject<API | null>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [w, h] = dimensions(p);
-  const texture = useMemo(
-    () => paper(p, 1).toDataURL(),
-    [p.color, p.pattern, w, h],
-  );
   const version = useRef(getSceneVersion(p.elements));
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
+  const density = Math.min(
+    4,
+    Math.max(1, Math.ceil(view.z * devicePixelRatio)),
+  );
+  const texture = useMemo(
+    () => paper(p, density).toDataURL(),
+    [p.color, p.pattern, w, h, density],
+  );
+  const ready = useRef(false);
+  const items = useMemo(() => shapes().catch(() => []), []);
   function fit() {
-    const el = host.current!;
+    const el = host.current;
+    if (!el) return;
     const z = Math.max(
       0.1,
       Math.min((el.clientWidth - 32) / w, (el.clientHeight - 144) / h, 1.5),
@@ -137,7 +152,7 @@ function Sheet({
           e.stopPropagation();
       }}
       onDropCapture={(e) => {
-        if (outside(e)) {
+        if (e.target instanceof HTMLCanvasElement && outside(e)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -160,7 +175,13 @@ function Sheet({
             requestAnimationFrame(fit);
           }
         }}
+        onLibraryChange={(items) =>
+          storeShapes(items).catch(() =>
+            api.current?.setToast({ message: "Could not save shape library" }),
+          )
+        }
         initialData={{
+          libraryItems: items,
           elements: p.elements,
           files: p.files,
           appState: {
@@ -173,9 +194,17 @@ function Sheet({
           canvasActions: {
             changeViewBackgroundColor: false,
             toggleTheme: false,
+            export: false,
+            saveAsImage: false,
+            saveToActiveFile: false,
+            loadScene: false,
           },
         }}
         onChange={(elements, state, files) => {
+          if (!ready.current && !state.isLoading) {
+            ready.current = true;
+            requestAnimationFrame(fit);
+          }
           const zoom = state.zoom.value;
           const left = state.scrollX * zoom,
             top = state.scrollY * zoom;
@@ -201,7 +230,40 @@ function Sheet({
             edit({ elements: elements.filter((e) => !e.isDeleted), files });
           }
         }}
-      />
+      >
+        <MainMenu>
+          <MainMenu.Item
+            icon={<FolderOpen />}
+            shortcut="Ctrl+O"
+            onSelect={() => action("open")}
+          >
+            Open notebook
+          </MainMenu.Item>
+          <MainMenu.Item
+            icon={<Download />}
+            shortcut="Ctrl+S"
+            onSelect={() => action("nona")}
+          >
+            Save a copy (.nona)
+          </MainMenu.Item>
+          <MainMenu.Item icon={<FileText />} onSelect={() => action("pdf")}>
+            Export PDF
+          </MainMenu.Item>
+          <MainMenu.Item
+            icon={<ImageIcon />}
+            shortcut="Ctrl+Shift+E"
+            onSelect={() => action("image")}
+          >
+            Export image
+          </MainMenu.Item>
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.CommandPalette />
+          <MainMenu.DefaultItems.ClearCanvas />
+          <MainMenu.DefaultItems.Help />
+        </MainMenu>
+        <Library api={api} page={p} />
+      </Excalidraw>
       <button className="fit" title="Fit page" onClick={fit}>
         <Scan />
         Fit page
@@ -217,6 +279,7 @@ function App({ initial }: { initial: Book }) {
   useEffect(() => {
     const media = matchMedia("(max-width:740px)");
     const resize = () => setSide(!media.matches);
+    resize();
     media.addEventListener("change", resize);
     return () => media.removeEventListener("change", resize);
   }, []);
@@ -283,16 +346,66 @@ function App({ initial }: { initial: Book }) {
     next.splice(j, 0, ...next.splice(i, 1));
     go(j, next);
   }
-  function download() {
-    const bytes = zipSync({
-      "manifest.json": strToU8(JSON.stringify({ version: 1, ...book })),
-    });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
-    a.download = (title || "Notebook") + ".nona";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  const [notice, notify] = useState("");
+  const [image, showImage] = useState(false);
+  const [prompt, ask] = useState<{
+    title: string;
+    body: string;
+    label: string;
+    accept: () => void;
+  } | null>(null);
+  useEffect(() => {
+    if (notice) {
+      const id = setTimeout(() => notify(""), 6500);
+      return () => clearTimeout(id);
+    }
+  }, [notice]);
+  async function deliver(format: Format, blob: Blob) {
+    try {
+      const result = await writeFile(title, format, blob);
+      notify(result);
+      return result !== "Save canceled";
+    } catch (e) {
+      notify("Save failed. " + String(e));
+      return false;
+    }
   }
+  async function action(key: Action) {
+    if (key === "open") return input.current?.click();
+    if (key === "image") return showImage(true);
+    try {
+      if (key === "pdf") {
+        notify("Preparing PDF…");
+        await deliver(key, await pdf(book));
+        return;
+      }
+
+      const bytes = zipSync({
+        "manifest.json": strToU8(JSON.stringify({ version: 1, ...book })),
+      });
+      await deliver("nona", new Blob([new Uint8Array(bytes)]));
+    } catch (e) {
+      notify("Export failed. " + String(e));
+    }
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        !(e.ctrlKey || e.metaKey) ||
+        e.altKey ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const k = e.key.toLowerCase();
+      if (k === "s" || k === "o" || (k === "e" && e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        void action(k === "s" ? "nona" : k === "o" ? "open" : "image");
+      }
+    }
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  });
   async function open(file: File) {
     try {
       const data = unzipSync(new Uint8Array(await file.arrayBuffer()), {
@@ -321,15 +434,14 @@ function App({ initial }: { initial: Book }) {
         elements: restoreElements(q.elements, null),
         id: crypto.randomUUID(),
       }));
-      if (
-        confirm(
-          "Open this notebook in place of your local notebook? Export your current notebook first to keep a copy.",
-        )
-      ) {
-        setBook({ ...b, pages: restored });
-      }
+      ask({
+        title: "Open notebook?",
+        body: "This replaces the current notebook. Save a copy first to keep it.",
+        label: "Open",
+        accept: () => setBook({ ...b, pages: restored }),
+      });
     } catch {
-      alert("Could not read this Nona Draw notebook.");
+      notify("Could not read this Nona Draw notebook.");
     }
   }
   return (
@@ -338,7 +450,7 @@ function App({ initial }: { initial: Book }) {
         <button title="Toggle pages" onClick={() => setSide(!side)}>
           <PanelLeft />
         </button>
-        <img src="/nona.svg" width="30" height="30" alt="" />
+        <Mark />
         <strong>Nona Draw</strong>
         <input
           aria-label="Notebook name"
@@ -367,17 +479,14 @@ function App({ initial }: { initial: Book }) {
         <button title="Open notebook" onClick={() => input.current?.click()}>
           <FolderOpen />
         </button>
-        <button
-          title="Export PDF"
-          onClick={() => pdf(book).catch(() => alert("PDF export failed."))}
-        >
+        <button title="Export PDF" onClick={() => action("pdf")}>
           <FileText />
           <span>PDF</span>
         </button>
         <button
           className="primary"
           title="Save notebook copy"
-          onClick={download}
+          onClick={() => action("nona")}
         >
           <Download />
           <span>Save copy</span>
@@ -439,11 +548,16 @@ function App({ initial }: { initial: Book }) {
                 title="Delete page"
                 disabled={pages.length === 1}
                 onClick={() => {
-                  if (confirm("Delete page " + (index + 1) + "?"))
-                    go(
-                      Math.max(0, index - 1),
-                      pages.filter((q) => q !== p),
-                    );
+                  ask({
+                    title: "Delete page " + (index + 1) + "?",
+                    body: "This removes the page and its contents from this notebook.",
+                    label: "Delete",
+                    accept: () =>
+                      go(
+                        Math.max(0, index - 1),
+                        pages.filter((q) => q !== p),
+                      ),
+                  });
                 }}
               >
                 <Trash2 />
@@ -451,7 +565,7 @@ function App({ initial }: { initial: Book }) {
             </div>
           </aside>
         )}
-        <Sheet key={p.id} p={p} edit={edit} api={api} />
+        <Sheet action={action} key={p.id} p={p} edit={edit} api={api} />
       </main>
       <footer className="nd-footer">
         <button
@@ -552,6 +666,38 @@ function App({ initial }: { initial: Book }) {
           </section>
         )}
       </footer>
+      {image && api.current && (
+        <ImageExport
+          api={api.current}
+          page={p}
+          save={deliver}
+          close={() => showImage(false)}
+        />
+      )}
+      {prompt && (
+        <Modal title={prompt.title} close={() => ask(null)}>
+          <p>{prompt.body}</p>
+          <div className="nd-row">
+            <button autoFocus onClick={() => ask(null)}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                prompt.accept();
+                ask(null);
+              }}
+            >
+              {prompt.label}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {notice && (
+        <div className="nd-notice" role="status">
+          {notice}
+        </div>
+      )}
     </>
   );
 }

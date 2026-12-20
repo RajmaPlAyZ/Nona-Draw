@@ -1,29 +1,37 @@
-/* Hallmark | scope: app | theme: drafting table | sans: Segoe UI | accent: evergreen */
+/* Hallmark | scope: app | theme: midnight glass | sans: Segoe UI | accent: blue */
 /* Critique: keep controls outside the printable area and the paper central. */
 :root {
   font:
     14px "Segoe UI",
     system-ui,
     sans-serif;
-  color: #233932;
-  --accent: #146856;
-  --line: #d8e1dd;
-  --tint: #e2f1eb;
-  --radius: 7px;
-  --surface: #fcfefd;
-  --muted: #50665e;
-  --hover: #104d40;
-  --thumb-shadow: #23393235;
-  --desk: #e9eeec;
-  --paper-shadow: #203d3221;
-  --outline: #203d3217;
-  --selection: #cde9df;
-  --pressed: #0c5645;
-  --soft-shadow: #1839291a;
-  --panel-shadow: #102b2326;
-  --border: #18392930;
-  --drawer-shadow: #16342c18;
-  --error: #ae2828;
+  color-scheme: dark;
+  color: #edf4ff;
+  --accent: #8bc6ff;
+  --line: #a8ccff24;
+  --tint: #203a60;
+  --radius: 11px;
+  --surface: #0c1424;
+  --muted: #a3b6d1;
+  --hover: #225bce;
+  --thumb-shadow: #0006;
+  --desk: #060b15;
+  --paper-shadow: #0009;
+  --outline: #aed4ff44;
+  --selection: #264c80;
+  --pressed: #bcdfff;
+  --soft-shadow: #0004;
+  --panel-shadow: #0008;
+  --border: #86a8e85c;
+  --drawer-shadow: #0009;
+  --error: #ffb2b9;
+  --glass: #12203ae0;
+  --blue: #2261dd;
+  --shine: inset 0 1px 0 #d8f4ff20, 0 8px 26px #0004;
+  --glow: #196ad62e;
+  --backdrop: #0308129e;
+  --ice: #eaf6ff;
+  --checker: #293953;
 }
 #root {
   height: 100dvh;
@@ -103,8 +111,9 @@
   cursor: not-allowed;
 }
 #root .nd-header button.primary {
-  background: var(--accent);
-  color: var(--surface);
+  background: linear-gradient(165deg, var(--blue), var(--hover));
+  color: var(--ice);
+  box-shadow: var(--shine);
   padding-inline: 12px;
 }
 #root .nd-header button.primary:hover {
@@ -169,7 +178,10 @@
   min-width: 0;
   position: relative;
   overflow: hidden;
-  background: var(--desk);
+  background:
+    radial-gradient(ellipse at 20% 8%, var(--glow), transparent 46%),
+    radial-gradient(ellipse at 96% 94%, var(--glow), transparent 42%),
+    var(--desk);
   isolation: isolate;
 }
 .paper {
@@ -284,4 +296,213 @@
     background: var(--surface);
     padding: 8px;
   }
+}
+.nd-header strong {
+  font-weight: 650;
+  font-size: 18px;
+}
+#root .nd-header input:not([hidden]) {
+  background: var(--desk);
+  border-color: var(--line);
+  padding-inline: 12px;
+}
+.nd-header,
+.nd-footer,
+.nd-aside {
+  background: linear-gradient(135deg, var(--surface), var(--desk));
+}
+#root
+  :is(.nd-header, .nd-footer, .nd-aside)
+  button:not(.primary, .color, .thumb):enabled:not(:hover):not(
+    [aria-pressed="true"]
+  ) {
+  background: transparent;
+}
+.nd-main .excalidraw,
+.excalidraw.excalidraw-modal-container {
+  --island-bg-color: var(--glass);
+  --default-bg-color: var(--surface);
+  --color-surface-low: var(--desk);
+  --color-surface-mid: var(--tint);
+  --color-surface-high: var(--selection);
+  --color-on-surface: var(--ice);
+  --color-primary: var(--accent);
+  --color-primary-darker: var(--accent);
+  --color-on-primary-container: var(--ice);
+  --button-hover-bg: var(--selection);
+  --text-primary-color: var(--ice);
+  --color-border: var(--line);
+  --popup-bg-color: var(--surface);
+  --button-gray-1: var(--tint);
+  --button-gray-2: var(--glass);
+  --button-gray-3: var(--desk);
+  --border-radius-lg: 16px;
+  --border-radius-md: 11px;
+  --border-radius-sm: 8px;
+}
+.excalidraw .Island,
+.nd-section,
+.fit,
+.nd-dialog,
+.nd-notice {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--shine);
+}
+.nd-dialog {
+  color: var(--ice);
+  border-radius: 20px;
+  width: min(380px, calc(100% - 72px));
+  padding: 20px;
+  max-height: 82dvh;
+  overflow: auto;
+}
+.nd-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(5px);
+}
+.nd-dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+.nd-dialog p,
+.nd-shelf p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+.nd-dialog strong {
+  font-size: 18px;
+}
+.nd-dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.nd-dialog input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.nd-dialog button,
+.nd-shelf button,
+.nd-shelf label {
+  background: var(--tint);
+  border: 1px solid var(--line);
+  color: var(--ice);
+  border-radius: var(--radius);
+  min-height: 36px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.nd-dialog button.primary,
+.nd-dialog button[aria-pressed="true"],
+.nd-shelf label {
+  background: var(--blue);
+}
+.nd-dialog button:hover,
+.nd-shelf button:hover,
+.nd-shelf label:hover {
+  background: var(--hover);
+}
+.nd-dialog button:disabled {
+  cursor: wait;
+  background: var(--desk);
+  color: var(--muted);
+}
+#root button:active:enabled {
+  opacity: 0.8;
+}
+.nd-checker {
+  display: grid;
+  place-items: center;
+  height: 190px;
+  background: repeating-conic-gradient(var(--checker) 0 25%, var(--tint) 0 50%)
+    0/18px 18px;
+  border-radius: var(--radius);
+}
+.nd-checker img {
+  max-width: 95%;
+  max-height: 180px;
+}
+.nd-notice {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  padding: 12px 16px;
+  max-width: min(80%, 600px);
+  overflow-wrap: anywhere;
+  z-index: 50;
+  pointer-events: none;
+}
+.nd-shelf {
+  padding: 16px;
+  overflow: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+.nd-shelf label {
+  position: relative;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.nd-shelf label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.nd-shelf input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.nd-shelf img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+}
+.nd-shelf button {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.nd-shelf button:first-child {
+  flex: 1;
+}
+.nd-shelf button:last-child {
+  flex-shrink: 0;
+}
+@media (max-width: 740px) {
+  .nd-header img {
+    width: 30px;
+    height: 30px;
+  }
+  .nd-dialog {
+    padding: 16px;
+  }
+}
+.excalidraw .library-menu-items__no-items__hint {
+  color: var(--muted);
+}
+.excalidraw .library-menu-browse-button {
+  color: var(--ice);
+  background: var(--blue);
+}
+.excalidraw .library-menu-browse-button:hover {
+  background: var(--hover);
+}
+.nd-shelf {
+  color: var(--ice);
+}
+.nd-header img {
+  will-change: transform;
 }
