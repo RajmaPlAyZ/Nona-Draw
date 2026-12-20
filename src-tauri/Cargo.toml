@@ -1,0 +1,20 @@
+[package]
+name = "nona-draw"
+version = "0.2.0"
+edition = "2021"
+
+[lib]
+name = "nona_draw_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = "0.15"
+tempfile = "3"
+
